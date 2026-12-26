@@ -1,0 +1,20 @@
+SOUTH PARK: THE STICK OF TRUTH - MODO COOP (versao de teste 1.6.56)
+Feito por JhowRob. Projeto de fa, sem afiliacao.
+
+COMO JOGAR (nos DOIS PCs, com a mesma versao do mod e o mesmo save)
+1. Liguem o Radmin VPN na mesma rede.
+2. Abram o jogo e fiquem no MENU PRINCIPAL.
+3. Abram o MODO-COOP.exe. Um escolhe HOST e o outro CONVIDADO.
+4. Digitem o IP Radmin do OUTRO PC e cliquem em CONECTAR COM MEU AMIGO.
+5. Quando aparecer AGORA CARREGUE O SAVE, carreguem o mesmo save, com o
+   Butters no grupo.
+6. Para terminar, cliquem em PARAR COOP antes de fechar o jogo.
+
+O passo a passo completo, com a solucao dos problemas, esta no INSTALAR.md
+da pagina do projeto no GitHub.
+
+- Copie a pasta inteira. Nao rode de dentro do .zip.
+- O antivirus pode dar alerta, porque o mod mexe na memoria do jogo. O
+  codigo e aberto: confira na pagina do projeto.
+- Nao publique o LOGS-....zip: ele tem o IP do seu amigo.
+- Se o launcher nao abrir, use o GHOST-SYNC.bat para ver o motivo.
