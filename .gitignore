@@ -1,0 +1,10 @@
+# Gerados pelo mod: tem IP, saves e registros de quem joga
+launcher.json
+painel/
+saves-copias/
+LOGS-*.zip
+*.sav
+mod/*.txt
+!mod/LEIA-ME.txt
+# Vai na parte Releases, nao no codigo
+*.exe
