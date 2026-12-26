@@ -1275,7 +1275,18 @@ public class SPGhost
     // v1.6.26: fecha a missao tambem, por ultimo e so com os objetivos
     // iguais. A funcao do jogo da a experiencia e o premio ao fechar.
     static readonly byte[] MUDA_M = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x24 };
-    static readonly string[] LIBERADAS = { "102_sq19_" };
+    // v1.6.59: todas, menos o comeco do jogo, a nave e os gnomos (fases em que
+    // cada um esta preso na sua). Dormir (SONO) cada PC faz o seu: so liga.
+    static readonly string[] FORA_M = { "102_mq001", "102_mq01_", "113_", "102_mq26_" }, SONO = { "102_mq09_", "102_mq25_", "102_mq35_" };
+    static bool Comeca(string n, string[] l) { foreach (string p in l) if (n.StartsWith(p)) return true; return false; }
+    static string DaMissao(string n) { int i = n.IndexOf((char)95); i = i < 0 ? -1 : n.IndexOf((char)95, i + 1); return i < 0 ? n : n.Substring(0, i); }
+    // Item da historia (chave, item de missao, golpe de mapa, grupo): mesma lista
+    // dos amigos, valor 34 no pacote. O convidado ganha uma vez por sessao.
+    const int ITEM = 34; HashSet<uint> itensM = new HashSet<uint>(), itensDei = new HashSet<uint>(); public volatile int ItensFeitos = 0;
+    Dictionary<uint, int> totalM = new Dictionary<uint, int>(); volatile bool outroDia = false;
+    // v1.6.58: "volte ao Cartman". O convidado so liga; quem termina e a cena
+    // do Cartman no jogo dele, que tambem ensina o golpe.
+    const string VOLTA = "102_mq03_31_";
     public volatile bool MissaoOn = false, SouHost = false, OutroHost = false;
     public volatile int MissaoFeitas = 0, MissaoFalhas = 0;
     // v1.6.27: amigos do perfil (tipo 2, valor 33). Ficam no mesmo
@@ -1285,7 +1296,7 @@ public class SPGhost
     public volatile bool AmigoOn = false;
     public volatile int AmigosFeitos = 0, AmigosAqui = 0, AmigosLa = 0;
     HashSet<uint> amigosM = new HashSet<uint>();
-    class PassoM { public uint Cod; public int Tipo, Est; }
+    class PassoM { public uint Cod; public int Tipo, Est; public bool Item; public int Alvo { get { return Item ? ITEM : Tipo * 16 + Est; } } }
     volatile PassoM passoM = null;
     long missaoComp = 0;
     Dictionary<uint, int> tentM = new Dictionary<uint, int>();
@@ -1296,24 +1307,29 @@ public class SPGhost
         foreach (uint c in DifereM(eu, ele))
         {
             string n = NomeM(c);
-            foreach (string p in LIBERADAS) if (n.StartsWith(p)) { cods.Add(c); break; }
+            if (nomesM.ContainsKey(c) && EstDe(eu, c) < 32 && EstDe(ele, c) < 32 && !Comeca(n, FORA_M)) cods.Add(c);
         }
         cods.Sort(delegate(uint a, uint b) { return string.CompareOrdinal(NomeM(a), NomeM(b)); });
-        bool abrindo = false, preso = false; PassoM melhor = null; int nota = 9;
+        bool treinando = EstDe(ele, Cod("102_mq03_33_train")) != 16; HashSet<string> preso = new HashSet<string>(); PassoM melhor = null; int nota = 9;
         foreach (uint c in cods)
         {
-            int alvo = EstDe(ele, c), meu = EstDe(eu, c), n = 9; tentM.TryGetValue(c, out n);
-            int o = (alvo == 2 || alvo == 3) && (meu == -1 || meu == 1) ? 0 : alvo == 3 && meu == 2 ? 3 : alvo == 16 && (meu == -1 || meu == 18) ? 1 : alvo == 18 && meu == -1 ? 2 : 9;
-            if (o == 0) abrindo = true;
-            if (n >= 3 && o < 3) preso = true;
+            int alvo = EstDe(ele, c), meu = EstDe(eu, c), n = 9; string nm = NomeM(c); int tt; totalM.TryGetValue(c, out tt); if (tt >= 8) continue;
+                if (alvo == 16 && ((treinando && nm.StartsWith(VOLTA)) || Comeca(nm, SONO))) alvo = 18; if (alvo == 3 && Comeca(nm, SONO)) alvo = 2; if (alvo == meu) continue; tentM.TryGetValue(c, out n);
+            int o = (alvo == 2 || alvo == 3) && (meu == -1 || meu == 1) ? 0 : alvo == 3 && meu == 2 ? 3 : alvo == 16 && (meu == -1 || meu == 18) ? 1 : alvo == 18 && meu == -1 ? 2 : alvo == 1 && meu == -1 ? 4 : 9;
+            if (n >= 3 && o < 3) preso.Add(DaMissao(nm)); if (o == 3 && preso.Contains(DaMissao(nm))) continue;
             if (n >= 3 || o >= nota) continue;
             nota = o; melhor = new PassoM { Cod = c, Tipo = alvo < 16 ? 0 : 1, Est = o == 0 ? 2 : alvo & 15 };
         }
-        if ((abrindo && nota != 0) || (preso && nota == 3)) melhor = null;
+        if (melhor != null && nota == 3 && preso.Contains(DaMissao(NomeM(melhor.Cod)))) melhor = null;
         if (melhor == null && AmigoOn) foreach (KeyValuePair<uint, int> k in ele)
         {
             int n; tentM.TryGetValue(k.Key, out n);
             if (k.Value == AMIGO && n < 3 && amigosM.Contains(k.Key) && !eu.ContainsKey(k.Key)) return new PassoM { Cod = k.Key, Tipo = 2, Est = 1 };
+        }
+        if (melhor == null && AmigoOn) foreach (KeyValuePair<uint, int> k in ele)
+        {
+            int n; tentM.TryGetValue(k.Key, out n);
+            if (k.Value == ITEM && n < 3 && itensM.Contains(k.Key) && !itensDei.Contains(k.Key) && !eu.ContainsKey(k.Key)) return new PassoM { Cod = k.Key, Tipo = 2, Est = 1, Item = true };
         }
         return melhor;
     }
@@ -1325,24 +1341,124 @@ public class SPGhost
         uint antes = ReadU32(hdrQ + 12); for (int i = 0; i < 5 && ReadU32(hdrQ + 12) == antes; i++) Thread.Sleep(100);
         if (ReadU32(hdrQ + 12) == antes || !PodeEscrever() || !KidLivre()) return 5;
         Dictionary<uint, int> eu = LeMissoes(); if (eu == null || missaoComp == 0) return 5;
-        if (EstDe(eu, p.Cod) == p.Tipo * 16 + p.Est) return 3;
+        if (EstDe(eu, p.Cod) == p.Alvo) return 3;
         WriteU32(hdrQ + 16, (uint)missaoComp); WriteU32(hdrQ + 20, p.Cod); WriteU32(hdrQ + 24, (uint)p.Est); WriteU32(hdrQ + 0x28, (uint)p.Tipo);
         WriteU32(hdrQ, 6);
         for (int i = 0; i < 100 && running; i++) { Thread.Sleep(10); uint c = ReadU32(hdrQ); if (c == 3 || c == 4) return (int)c; }
         if (ReadU32(hdrQ) == 6) WriteU32(hdrQ, 0);
         return 5;
     }
+    // ===== VARIAVEIS DA HISTORIA (v1.6.57) =====
+    // A missao do Tweek tambem muda variaveis do jogo (porta do Kenny, saida
+    // pelo telhado, Tweek no reino). Tabela VARS, 0x38 cada: codigo +4, em uso
+    // +8, valor +0x30. A funcao do jogo (0x796D50) tambem so grava o +0x30.
+    // Pacote SPV1: +4 e host, depois 8 bytes por item (codigo, valor).
+    // Copia cada valor do host uma vez, e so com os objetivos do Tweek iguais.
+    static readonly string[] VARS_M = { "10251_b_need_coffee", "10222_b_sq07_active", "10222_b_door_locked", "10255_b_meth_defeated", "10255_b_roof_open", "102_b_spawn_tweek_front", "10202_b_spawn_tweek", "10267_b_guard_defeated", "10202_b_spawn_token" };
+    // Abrem a cena do Cartman no quintal. Nao se copia o valor do host (2 = ja
+    // viu, e o convidado perderia a cena): liga 1 se aqui esta 0, com o
+    // "volte ao Cartman" ativo aqui e ja liberado no host.
+    static readonly string[] VARS_U = { "10202_n_rescue_craig", "10202_b_dragonshout_ready" };
+    static readonly string[] MISSOES_V = { "102_sq07_", "102_mq03_10_", "102_mq03_15_", "102_mq03_20_", "102_mq03_25_", "102_mq10_" };
+    public volatile int VarsFeitas = 0, VarsFalhas = 0;
+    class AvisoV { public bool Host; public Dictionary<uint, float> D; public long Ms, Desde; }
+    volatile AvisoV varsDele = null; volatile bool varsDeNovo = false; long varsMs = -10000;
+    Dictionary<uint, float> varsCopiei = new Dictionary<uint, float>();
+    // v1.6.59: o que o mundo guarda (porta aberta, inimigo vencido, quem aparece).
+    // So sobe: copia se la nao e 0 e aqui e 0. Fora: falas, tutoriais, cenas e as
+    // fases com quebra-cabeca proprio (cerco da escola, casa, nave, fortaleza).
+    static readonly System.Text.RegularExpressions.Regex V_SIM = new System.Text.RegularExpressions.Regex("_(defeated|destroyed|rescued|freed|complete|completed|saved|captured|unlocked|unblocked|broken|blown|shot|smashed|open|opened)$|_friended_|_helped_|_recruited_|_met_|_spawn_(tweek|token|craig|clyde|jimmy|kyle|stan|kenny|scott|butters|monica|dougie)$|_on_[a-z]+_quest$|_jimbo_quest$|_cartman_at_training$");
+    static readonly System.Text.RegularExpressions.Regex V_NAO = new System.Text.RegularExpressions.Regex("^0_|^demo|^10730|^112_|^1120|^113|^137|:|_bsr?_|_cvr?_|tut|scene|test|companion|music|bark|intro|tent|door_open$");
+    static bool DoMundo(string s) { return V_SIM.IsMatch(s) && !V_NAO.IsMatch(s) && Array.IndexOf(VARS_M, s) < 0 && Array.IndexOf(VARS_U, s) < 0; }
+    const string LIVRO = "0_n_active_book"; Dictionary<uint, string> nomesV = new Dictionary<uint, string>(); bool avisouDia = false;
+    // Dia diferente da historia: nao copia nada ate o convidado chegar la.
+    bool OutroDia(long now)
+    {
+        AvisoV a = varsDele; float la, ca; uint c = Cod(LIVRO); Dictionary<uint, float> t = todasV; if (a == null || t == null || !a.D.TryGetValue(c, out la) || !t.TryGetValue(c, out ca)) { outroDia = false; return false; }
+        outroDia = la != ca; if (outroDia && !avisouDia) { avisouDia = true; AnotaM(now, "dia diferente: aqui=" + ca + " host=" + la); lock (Avisos) Avisos.Enqueue("O host esta em outro dia da historia. Avance no seu jogo ate o mesmo dia."); }
+        if (!outroDia) avisouDia = false; return outroDia;
+    }
+    static string NomeV(uint c) { foreach (string s in VARS_M) if (Cod(s) == c) return s; foreach (string s in VARS_U) if (Cod(s) == c) return s; return c.ToString("X8"); }
+    Dictionary<uint, long> OndeVars()
+    {
+        Dictionary<uint, long> d = new Dictionary<uint, long>(); long t = ReadU32(VARS); uint q = ReadU32(VARS + 4); if (t == 0 || q == 0 || q > 20000) return d;
+        byte[] b = ReadRaw(t, (int)q * 0x38); if (b == null) return d; HashSet<uint> quer = new HashSet<uint>(); foreach (string s in VARS_M) quer.Add(Cod(s)); foreach (string s in VARS_U) quer.Add(Cod(s));
+        for (int i = 0; i < q; i++) { uint c = BitConverter.ToUInt32(b, i * 0x38 + 4); if (BitConverter.ToUInt32(b, i * 0x38 + 8) == 0) continue; if (quer.Contains(c)) { d[c] = t + i * 0x38; continue; }
+            string nv; lock (nomesV) if (!nomesV.TryGetValue(c, out nv)) { int f = 0; while (f < 32 && b[i * 0x38 + 0x10 + f] > 32 && b[i * 0x38 + 0x10 + f] < 127) f++; nv = System.Text.Encoding.ASCII.GetString(b, i * 0x38 + 0x10, f); if (nv != LIVRO && !DoMundo(nv)) nv = ""; nomesV[c] = nv; }
+            if (nv != "") d[c] = t + i * 0x38; }
+        return d;
+    }
+    Dictionary<uint, float> LeVars(Dictionary<uint, long> onde)
+    {
+        Dictionary<uint, float> d = new Dictionary<uint, float>();
+        foreach (KeyValuePair<uint, long> k in onde) { byte[] b = ReadRaw(k.Value, 0x38); if (b == null || BitConverter.ToUInt32(b, 4) != k.Key || BitConverter.ToUInt32(b, 8) == 0) return null; d[k.Key] = BitConverter.ToSingle(b, 0x30); }
+        return d;
+    }
+    public static byte[] PacoteVars(bool host, Dictionary<uint, float> d)
+    {
+        List<byte> l = new List<byte>(new byte[] { 0x53, 0x50, 0x56, 0x31, (byte)(host ? 1 : 0), 0, 0, 0 });
+        foreach (KeyValuePair<uint, float> k in d) { l.AddRange(BitConverter.GetBytes(k.Key)); l.AddRange(BitConverter.GetBytes(k.Value)); }
+        return l.ToArray();
+    }
+    bool RecebeVars(byte[] b)
+    {
+        if (b.Length < 8 || b[0] != 0x53 || b[1] != 0x50 || b[2] != 0x56 || b[3] != 0x31) return false;
+        Dictionary<uint, float> d = new Dictionary<uint, float>(); for (int i = 8; i + 8 <= b.Length; i += 8) d[BitConverter.ToUInt32(b, i)] = BitConverter.ToSingle(b, i + 4);
+        long now = clock.ElapsedMilliseconds; AvisoV a = varsDele; if (a != null && now - a.Ms > 3000) a = null; float v;
+        // b[5] = 1: outro pedaco do mesmo aviso, soma com o que ja chegou.
+        if (a != null) foreach (KeyValuePair<uint, float> k in a.D) if (!d.ContainsKey(k.Key) && (b[5] == 1 || Array.IndexOf(VARS_M, NomeV(k.Key)) < 0)) d[k.Key] = k.Value;
+        bool igual = a != null && a.D.Count == d.Count;
+        if (igual) foreach (KeyValuePair<uint, float> k in d) if (!a.D.TryGetValue(k.Key, out v) || v != k.Value) igual = false;
+        varsDele = new AvisoV { Host = b[4] == 1, D = d, Ms = now, Desde = igual ? a.Desde : now }; return true;
+    }
+    // "pronta" no host nao trava: ela so vira ABERTA quando ele aceita.
+    bool TweekIgual(Dictionary<uint, int> eu, Dictionary<uint, int> ele)
+    {
+        foreach (uint c in DifereM(eu, ele)) { string n = NomeM(c); foreach (string p in MISSOES_V) if (n.StartsWith(p) && !(EstDe(ele, c) == 1 && EstDe(eu, c) == -1)) return false; }
+        return true;
+    }
+    void CuidaVars(long now)
+    {
+        AvisoV a = varsDele; if (SouHost || !OutroHost || !MissaoOn || a == null || !a.Host || now - a.Ms > 3000 || now - a.Desde < 1500 || now - varsMs < 500) return; varsMs = now;
+        if (varsDeNovo) { varsDeNovo = false; foreach (string s in VARS_M) varsCopiei.Remove(Cod(s)); }
+        List<uint> falta = new List<uint>(); float v; uint livro = Cod(LIVRO); if (outroDia) return; foreach (KeyValuePair<uint, float> k in a.D) if (k.Key != livro && Array.IndexOf(VARS_U, NomeV(k.Key)) < 0) if (!varsCopiei.TryGetValue(k.Key, out v) || v != k.Value) falta.Add(k.Key);
+        if (passoM != null || !PodeEscrever() || !KidLivre()) return;
+        Dictionary<uint, int> eu = LeMissoes(), ele; lock (missaoLock) { ele = now - missaoMs < 3000 ? missaoRec : null; }
+        if (eu == null || ele == null || !TweekIgual(eu, ele)) return; PassoM falta1 = ProximoPasso(eu, ele); bool semPasso = falta1 == null || falta1.Tipo == 2;
+        uint cv = Cod("102_mq03_31_return"); bool volta = EstDe(eu, cv) == 18 && (EstDe(ele, cv) == 18 || EstDe(ele, cv) == 16); bool treinou = EstDe(ele, Cod("102_mq03_33_train")) == 16 && EstDe(eu, Cod("102_mq03_33_train")) == 16; if (falta.Count == 0 && !volta && !treinou) return;
+        Dictionary<uint, long> onde = OndeVars(); Dictionary<uint, float> aqui = LeVars(onde); if (aqui == null || aqui.Count == 0) return;
+        if (volta) foreach (string s in VARS_U)
+        {
+            uint c = Cod(s); if (!aqui.TryGetValue(c, out v) || v != 0) continue;
+            WriteF(onde[c] + 0x30, 1); if (ReadF(onde[c] + 0x30) != 1) { VarsFalhas++; return; }
+            VarsFeitas++; AnotaM(now, "liberei a cena do Cartman aqui: " + s + " 0 -> 1");
+        }
+        // Host ja treinou: a porta do quintal volta ao normal aqui tambem.
+        if (treinou) { uint c = Cod("10202_b_dragonshout_ready"); if (aqui.TryGetValue(c, out v) && v != 0) { WriteF(onde[c] + 0x30, 0); VarsFeitas++; AnotaM(now, "treino acabou no host: quintal normal aqui"); } }
+        foreach (uint c in falta)
+        {
+            float q = a.D[c]; string nv; bool mundo; lock (nomesV) mundo = nomesV.TryGetValue(c, out nv) && nv != "";
+            if (Array.IndexOf(VARS_M, NomeV(c)) < 0)
+            {
+                if (!mundo || !aqui.TryGetValue(c, out v) || v != 0 || q == 0) { if (semPasso) varsCopiei[c] = q; continue; } if (!semPasso) continue;
+                WriteF(onde[c] + 0x30, q); if (ReadF(onde[c] + 0x30) != q) { VarsFalhas++; return; } varsCopiei[c] = q; VarsFeitas++; AnotaM(now, "mundo igual ao host: " + nv + " 0 -> " + q); continue;
+            } if (!aqui.TryGetValue(c, out v)) { varsCopiei[c] = q; if (Array.IndexOf(VARS_M, NomeV(c)) >= 0) { VarsFalhas++; AnotaM(now, "variavel nao achada aqui: " + NomeV(c)); } continue; }
+            if (v == q) { varsCopiei[c] = q; continue; }
+            WriteF(onde[c] + 0x30, q); bool ok = ReadF(onde[c] + 0x30) == q; if (!ok) { VarsFalhas++; return; }
+            varsCopiei[c] = q; VarsFeitas++; AnotaM(now, "variavel igual ao host: " + NomeV(c) + " " + v + " -> " + q);
+        }
+    }
     void CuidaMissao(long now)
     {
         PassoM p = passoM; if (p == null) return;
         int c = PedeMissao(p);
         if (c == 0 || c == 5) { passoM = null; return; }
-        Dictionary<uint, int> eu = LeMissoes(); bool ok = eu != null && EstDe(eu, p.Cod) == p.Tipo * 16 + p.Est;
+        Dictionary<uint, int> eu = LeMissoes(); bool ok = eu != null && EstDe(eu, p.Cod) == p.Alvo; int tt; totalM.TryGetValue(p.Cod, out tt); totalM[p.Cod] = tt + 1; if (ok && p.Item) lock (missaoLock) { itensDei.Add(p.Cod); ItensFeitos++; }
         string x = NomeM(p.Cod) + " = " + EstM(p.Tipo * 16 + p.Est);
         int n; tentM.TryGetValue(p.Cod, out n); tentM[p.Cod] = ok ? 0 : n + 1;
-        if (!ok) MissaoFalhas++; else if (p.Tipo == 2) AmigosFeitos++; else MissaoFeitas++;
+        if (!ok) MissaoFalhas++; else if (p.Item) { } else if (p.Tipo == 2) AmigosFeitos++; else { MissaoFeitas++; varsDeNovo = true; }
         AnotaM(now, "igual ao host: " + x + " resposta=" + c + " ok=" + ok);
-        if (ok) lock (Avisos) Avisos.Enqueue(p.Tipo == 2 ? "Amigo novo, igual ao host: " + NomeM(p.Cod) : "Avancei igual ao host: " + x);
+        if (ok) lock (Avisos) Avisos.Enqueue(p.Item ? "Item da historia, igual ao host: " + NomeM(p.Cod) : p.Tipo == 2 ? "Amigo novo, igual ao host: " + NomeM(p.Cod) : "Avancei igual ao host: " + x);
         passoM = null;
     }
 
@@ -1377,6 +1493,8 @@ public class SPGhost
             }
         }
     }
+    // 10 golpe de mapa, 19 e 20 chaves, 21 item de missao, 22 grupos.
+    static bool DaHistoria(uint t) { return t == 10 || (t >= 19 && t <= 22); }
     // Amigo = desbloqueavel do tipo 8 na tabela 0x2002100.
     void NomesAmigo()
     {
@@ -1384,11 +1502,11 @@ public class SPGhost
         if (n == 0 || n > 5000 || p == 0) return;
         for (int i = 0; i < n; i++)
         {
-            byte[] b = ReadRaw(ReadU32(p + 4L * i), 0x24); if (b == null || BitConverter.ToUInt32(b, 0xC) != 8) continue;
-            uint c = BitConverter.ToUInt32(b, 0); amigosM.Add(c);
+            byte[] b = ReadRaw(ReadU32(p + 4L * i), 0x24); if (b == null || (BitConverter.ToUInt32(b, 0xC) != 8 && !DaHistoria(BitConverter.ToUInt32(b, 0xC)))) continue;
+            uint c = BitConverter.ToUInt32(b, 0); bool amigo = BitConverter.ToUInt32(b, 0xC) == 8; if (amigo) amigosM.Add(c); else itensM.Add(c);
             byte[] s = ReadRaw(BitConverter.ToUInt32(b, 0x20), 40); if (s == null) continue;
             int f = 0; while (f < 40 && s[f] > 32 && s[f] < 127) f++;
-            nomesM[c] = "amigo " + System.Text.Encoding.ASCII.GetString(s, 0, f).Replace("ic_por_", "");
+            nomesM[c] = (amigo ? "amigo " : "item " + c.ToString("X8") + " ") + System.Text.Encoding.ASCII.GetString(s, 0, f).Replace("ic_por_", "");
         }
     }
     string NomeM(uint c) { string s; return nomesM.TryGetValue(c, out s) ? s : c.ToString("X8"); }
@@ -1424,7 +1542,7 @@ public class SPGhost
             if (amigosM.Count > 0 && pa != 0 && na > 0 && na <= 5000)
             {
                 byte[] b = ReadRaw(pa, (int)na * 16); if (b == null) return null;
-                for (int i = 0; i < na; i++) { uint k = BitConverter.ToUInt32(b, i * 16); if (BitConverter.ToInt32(b, i * 16 + 4) > 0 && amigosM.Contains(k)) d[k] = AMIGO; }
+                for (int i = 0; i < na; i++) { uint k = BitConverter.ToUInt32(b, i * 16); if (BitConverter.ToInt32(b, i * 16 + 4) > 0) { if (amigosM.Contains(k)) d[k] = AMIGO; else if (itensM.Contains(k)) d[k] = ITEM; } }
             }
             byte[] c2 = ReadRaw(no, 0x30); if (!Same(c, c2)) return null;
             missaoComp = no; return d;
@@ -1474,9 +1592,26 @@ public class SPGhost
         sobraDita = s; AnotaM(now, "save deste PC mais adiantado que o do host, amigos a mais: " + s);
         lock (Avisos) Avisos.Enqueue("SAVE DIFERENTE: este PC ja tem " + s + " como amigo e o host nao. Carregue o mesmo save do host.");
     }
+    // Detector da historia (v1.6.58), so leitura: toda variavel que muda aqui.
+    // A que muda sem parar para na 12a vez.
+    public List<string> Variaveis = new List<string>(); Dictionary<uint, float> todasV = null; Dictionary<uint, int> vezesV = new Dictionary<uint, int>(); int areaV = 0;
+    void DetectaVars(long now)
+    {
+        if (Variaveis.Count > 4000) return; int ar = MyAreaCode; if (ar > 0 && ar != areaV) { areaV = ar; Variaveis.Add("t=" + now + " area " + ar); }
+        long t = ReadU32(VARS); uint q = ReadU32(VARS + 4); if (t == 0 || q == 0 || q > 20000) return; byte[] b = ReadRaw(t, (int)q * 0x38); if (b == null) return;
+        Dictionary<uint, float> d = new Dictionary<uint, float>(); List<string> l = new List<string>();
+        for (int i = 0; i < q; i++)
+        {
+            int o = i * 0x38; if (BitConverter.ToUInt32(b, o + 8) == 0) continue; uint c = BitConverter.ToUInt32(b, o + 4); float x = BitConverter.ToSingle(b, o + 0x30), v = 0; d[c] = x;
+            if (todasV == null || ((todasV.TryGetValue(c, out v) || true) && v == x)) continue;
+            int n; vezesV.TryGetValue(c, out n); vezesV[c] = ++n; if (n > 12) continue; int f = 0; while (f < 32 && b[o + 0x10 + f] > 32 && b[o + 0x10 + f] < 127) f++;
+            l.Add("t=" + now + " " + System.Text.Encoding.ASCII.GetString(b, o + 0x10, f) + " " + v + " -> " + x + (n == 12 ? " (muda muito, parei)" : ""));
+        }
+        todasV = d; if (l.Count > 60) { Variaveis.Add("t=" + now + " " + l.Count + " de uma vez (carregou um save?)"); vezesV.Clear(); } else Variaveis.AddRange(l);
+    }
     void MissaoLoop()
     {
-        Dictionary<uint, int> antes = null, eleAntes = null; string dito = "", cand = ""; long candMs = 0, euMs = -1, eleMs = 0;
+        long ondeMs = 0; Dictionary<uint, long> ondeV = null; Dictionary<uint, float> varsAntes = null; Dictionary<uint, int> antes = null, eleAntes = null; string dito = "", cand = ""; long candMs = 0, euMs = -1, eleMs = 0;
         try { NomesMissao(); NomesAmigo(); } catch { }
         while (running)
         {
@@ -1489,19 +1624,29 @@ public class SPGhost
                 if (euMs < 0) euMs = now;
                 if (antes == null) foreach (KeyValuePair<uint, int> k in eu) AnotaM(now, "inicio: " + NomeM(k.Key) + "=" + EstM(k.Value));
                 else foreach (uint c in DifereM(antes, eu)) AnotaM(now, "mudou aqui: " + NomeM(c) + " " + EstM(EstDe(antes, c)) + " -> " + EstM(EstDe(eu, c)));
-                antes = eu;
+                antes = eu; try { DetectaVars(now); } catch { }
                 byte[] p = PacoteMissao(eu); if (SouHost) p[4] = 1; udpSend.Send(p, p.Length);
+                if (ondeV == null || ondeV.Count == 0 || now - ondeMs > 10000) { ondeV = OndeVars(); ondeMs = now; } Dictionary<uint, float> vs = LeVars(ondeV); if (vs == null) ondeV = null;
+                else
+                {
+                    float w; foreach (KeyValuePair<uint, float> k in vs) if (NomeV(k.Key).Length > 8) if (varsAntes == null ? k.Value != 0 : !varsAntes.TryGetValue(k.Key, out w) || w != k.Value) AnotaM(now, "variavel aqui: " + NomeV(k.Key) + " = " + k.Value);
+                    varsAntes = vs; Dictionary<uint, float> m1 = new Dictionary<uint, float>(), m2 = new Dictionary<uint, float>(); uint lv = Cod(LIVRO);
+                    foreach (KeyValuePair<uint, float> k in vs) if (k.Key == lv || NomeV(k.Key).Length > 8) m1[k.Key] = k.Value; else if (k.Value != 0) m2[k.Key] = k.Value;
+                    if (m1.Count > 0) { p = PacoteVars(SouHost, m1); udpSend.Send(p, p.Length); }
+                    if (SouHost) { List<uint> ks = new List<uint>(m2.Keys); for (int i = 0; i < ks.Count; i += 120) { Dictionary<uint, float> pd = new Dictionary<uint, float>(); for (int z = i; z < ks.Count && z < i + 120; z++) pd[ks[z]] = m2[ks[z]]; p = PacoteVars(true, pd); p[5] = 1; udpSend.Send(p, p.Length); } }
+                }
                 Dictionary<uint, int> ele;
                 lock (missaoLock) { ele = now - missaoMs < 5000 ? missaoRec : null; }
                 if (ele == null) { MissaoInfo = "esperando"; passoM = null; continue; }
                 // Convidado copia: host sem mudar ha 1,5 s, eu no mundo ha 3 s.
                 if (eleAntes == null || DifereM(eleAntes, ele).Count > 0) { eleAntes = ele; eleMs = now; }
                 if (SouHost || !OutroHost) passoM = null;
+                else if (OutroDia(now)) passoM = null;
                 else if (passoM == null && now - eleMs >= 1500 && now - euMs >= 3000) passoM = ProximoPasso(eu, ele);
                 AmigosAqui = Amigos(eu); AmigosLa = Amigos(ele); SaveAdiante(now, eu, ele);
                 List<string> l = new List<string>();
                 // Amigo diferente nao conta como missao diferente.
-                foreach (uint c in DifereM(eu, ele)) if (EstDe(eu, c) != AMIGO && EstDe(ele, c) != AMIGO) l.Add(NomeM(c) + ": aqui=" + EstM(EstDe(eu, c)) + " parceiro=" + EstM(EstDe(ele, c)));
+                foreach (uint c in DifereM(eu, ele)) if (EstDe(eu, c) < 32 && EstDe(ele, c) < 32) l.Add(NomeM(c) + ": aqui=" + EstM(EstDe(eu, c)) + " parceiro=" + EstM(EstDe(ele, c)));
                 l.Sort();
                 string s = string.Join("|", l.ToArray());
                 // So avisa se continuar igual por 3 s.
@@ -2238,7 +2383,7 @@ public class SPGhost
                 if (area != areaObjs) { objs = new List<Obj>(); gars = new List<Gar>(); caixas = new List<Gar>(); portasXY = new List<float>(); fechei.Clear(); tent.Clear(); esperando.Clear(); }
                 if (area != areaObjs || now - lista >= 1000) { ListaObjs(area, now); areaObjs = area; lista = now; }
                 CuidaGaragens(area, now);
-                CuidaMissao(now); CuidaMae(area, now); CuidaRua(now); CuidaPasseio(now);
+                CuidaMissao(now); CuidaVars(now); CuidaMae(area, now); CuidaRua(now); CuidaPasseio(now);
                 List<string> quebrados = new List<string>();
                 foreach (Obj o in objs)
                 {
@@ -3719,7 +3864,7 @@ public class SPGhost
                 IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
                 byte[] b = udpRecv.Receive(ref ep);
                 if (soDele != null && !ep.Address.Equals(soDele)) { DeOutro++; continue; }
-                if (RecebeQuebra(b) || RecebeGar(b) || RecebePeido(b) || RecebeArco(b) || RecebeMissao(b) || RecebeAncoras(b) || RecebeBatalha(b) || RecebeVida(b) || RecebeAli(b) || RecebeTurno(b) || RecebeMae(b) || RecebeRua(b) || RecebePasseio(b)) continue;
+                if (RecebeQuebra(b) || RecebeGar(b) || RecebePeido(b) || RecebeArco(b) || RecebeMissao(b) || RecebeVars(b) || RecebeAncoras(b) || RecebeBatalha(b) || RecebeVida(b) || RecebeAli(b) || RecebeTurno(b) || RecebeMae(b) || RecebeRua(b) || RecebePasseio(b)) continue;
                 if (b.Length == 20 || b.Length == 28)
                 {
                     int lado = -1;
@@ -4188,7 +4333,7 @@ function Test-Parar {
     if (-not $Painel) { return $false }
     return (Test-Path (Join-Path $Painel "SAIR")) -or ($paiProc -and $paiProc.HasExited) -or ($proc -and $proc.HasExited)
 }
-$log.Add("GHOST SYNC v1.6.56 - South Park Coop")
+$log.Add("GHOST SYNC v1.6.59 - South Park Coop")
 
 $proc = Get-Process | Where-Object { $_.ProcessName -like "*Stick of Truth*" } | Select-Object -First 1
 if ($null -eq $proc) { Set-Painel "erro" "jogo"; Write-Host "Jogo nao encontrado. Abre o South Park primeiro."; exit 1 }
@@ -4241,7 +4386,7 @@ $g.SouHost = $r -eq "S"
 $log.Add("host da historia: " + $g.SouHost)
 Write-Host ""
 Write-Host "Os dois com o Butters de companion. O fantasma so aparece na MESMA area." -ForegroundColor Yellow
-Write-Host "ATENCAO: v1.6.56 grava PULOS, FONTES, GOLPES, QUEBRADOS e MISSOES (.txt) ao sair com Q." -ForegroundColor Yellow
+Write-Host "ATENCAO: v1.6.59 grava PULOS, FONTES, GOLPES, QUEBRADOS e MISSOES (.txt) ao sair com Q." -ForegroundColor Yellow
 Write-Host "Nao rode junto com o InjetaAtaque nem o VigiaWorker." -ForegroundColor Yellow
 if (-not $Painel) { Read-Host "Pronto? ENTER comeca a sincronia (Q para sair)" }
 
@@ -4262,7 +4407,7 @@ else { Write-Host "Garagens: DESLIGADO (o resto funciona)" -ForegroundColor Yell
 $log.Add("garagens: " + $okG)
 $okM = $okQ -and $g.MissaoOn
 if ($g.SouHost) { Write-Host "Historia: este PC e o HOST" -ForegroundColor Green }
-elseif ($okM) { Write-Host "Historia: CONVIDADO, copia a missao do padre e os amigos do host" -ForegroundColor Green }
+elseif ($okM) { Write-Host "Historia: CONVIDADO, copia as missoes, os itens da historia e os amigos do host" -ForegroundColor Green }
 else { Write-Host "Historia: DESLIGADO (o resto funciona)" -ForegroundColor Yellow }
 $log.Add("avancar missao: " + $okM + " amigos: " + $g.AmigoOn)
 $log.Add("mae do Cartman: " + ($okQ -and $g.MaeOn))
@@ -4331,6 +4476,7 @@ finally {
     $g.Quebras.ToArray() | Out-File -FilePath (Join-Path $PSScriptRoot "QUEBRADOS.txt") -Encoding ASCII
     $g.Golpes.ToArray() | Out-File -FilePath (Join-Path $PSScriptRoot "GOLPES.txt") -Encoding ASCII
     $g.Missoes.ToArray() | Out-File -FilePath (Join-Path $PSScriptRoot "MISSOES.txt") -Encoding ASCII
+$g.Variaveis.ToArray() | Out-File -FilePath (Join-Path $PSScriptRoot "VARIAVEIS.txt") -Encoding ASCII
     $g.Npcs.ToArray() | Out-File -FilePath (Join-Path $PSScriptRoot "NPCS.txt") -Encoding ASCII
     $g.Batalhas.ToArray() | Out-File -FilePath (Join-Path $PSScriptRoot "BATALHAS.txt") -Encoding ASCII
 }
@@ -4339,7 +4485,7 @@ $log.Add("arco: tiros enviados=" + $g.ArcoSent + " recebidos=" + $g.ArcoRecv + "
 $log.Add("peidos: enviados=" + $g.PeidoSent + " recebidos=" + $g.PeidoRecv + " feitos=" + $g.PeidoDone + " falharam=" + $g.PeidoFail + " situacao=" + $g.PeidoInfo)
 $log.Add("objetos: quebrados aqui=" + $g.QuebraVistos + " por pedido=" + $g.QuebraFeitos + " falhas=" + $g.QuebraFalhas)
 $log.Add("garagens: mudaram aqui=" + $g.PortaVistas + " por pedido=" + $g.PortaFeitas + " falhas=" + $g.PortaFalhas)
-$log.Add("missoes: " + $g.MissaoInfo + " diferentes=" + $g.MissaoDif + " copiadas do host=" + $g.MissaoFeitas + " falhas=" + $g.MissaoFalhas + " outro era host=" + $g.OutroHost)
+$log.Add("missoes: " + $g.MissaoInfo + " diferentes=" + $g.MissaoDif + " copiadas do host=" + $g.MissaoFeitas + " falhas=" + $g.MissaoFalhas + " itens da historia=" + $g.ItensFeitos + " variaveis copiadas=" + $g.VarsFeitas + " falhas=" + $g.VarsFalhas + " outro era host=" + $g.OutroHost)
 $log.Add("batalhas: aqui=" + $g.BatalhasAqui + " seguindo o host=" + $g.BatalhasSeguidas + " falhas=" + $g.BatalhaFalhas + " save ja passou=" + $g.LutasRecusadas + " | golpes nos inimigos: daqui=" + $g.GolpesDaqui + " do parceiro=" + $g.GolpesDele + " recusados=" + $g.GolpesRuins + " fim conferido=" + $g.FinsPedidos + " | vezes do Butters: copiadas=" + $g.TurnosFeitos + " na mao=" + $g.TurnosMao + " falhas=" + $g.TurnosFalhas + " golpes fortes=" + $g.FortesCertos + " perdidos=" + $g.FortesErrados + " cliques travados=" + $g.CliquesTravados + " | vida do Kid e Butters: golpes=" + $g.AliDanos + " curas=" + $g.AliCuras + " levantou=" + $g.AliLevantou + " igualou=" + $g.AliIguais + " recusados=" + $g.AliRuins)
 $log.Add("moradores da rua: contas=" + $rcF + " ruas iguais=" + $g.RuasIguais + " devolvido=" + (-not $g.RuaOn))
 $log.Add("elfos da rua: " + $elF + " conferidas iguais=" + $g.ElfosIguais + " diferentes=" + $g.ElfosDif + " devolvido=" + (-not $g.ElfoOn))
@@ -4362,7 +4508,7 @@ Write-Host "Fim. Companion de volta ao controle do jogo."
 # v1.6.30: junta os registros num .zip so.
 $zip = "LOGS-" + $(if ($g.SouHost) { "HOST" } else { "CONVIDADO" }) + "-" + (Get-Date).ToString("yyyyMMdd-HHmmss") + ".zip"
 try {
-    $itens = @("RESULTADO-SYNC.txt", "PULOS.txt", "FONTES.txt", "QUEBRADOS.txt", "GOLPES.txt", "MISSOES.txt", "BATALHAS.txt", "NPCS.txt") | ForEach-Object { Join-Path $PSScriptRoot $_ } | Where-Object { Test-Path $_ }
+    $itens = @("RESULTADO-SYNC.txt", "PULOS.txt", "FONTES.txt", "QUEBRADOS.txt", "GOLPES.txt", "MISSOES.txt", "VARIAVEIS.txt", "BATALHAS.txt", "NPCS.txt") | ForEach-Object { Join-Path $PSScriptRoot $_ } | Where-Object { Test-Path $_ }
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $za = [IO.Compression.ZipFile]::Open((Join-Path $PSScriptRoot $zip), "Create")
     try { foreach ($it in $itens) { $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $it, (Split-Path $it -Leaf)) } } finally { $za.Dispose() }

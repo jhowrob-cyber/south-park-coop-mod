@@ -1,4 +1,4 @@
-SOUTH PARK: THE STICK OF TRUTH - MODO COOP (versao de teste 1.6.56)
+SOUTH PARK: THE STICK OF TRUTH - MODO COOP (versao de teste 1.6.59)
 Feito por JhowRob. Projeto de fa, sem afiliacao.
 
 COMO JOGAR (nos DOIS PCs, com a mesma versao do mod e o mesmo save)
@@ -8,7 +8,8 @@ COMO JOGAR (nos DOIS PCs, com a mesma versao do mod e o mesmo save)
 4. Digitem o IP Radmin do OUTRO PC e cliquem em CONECTAR COM MEU AMIGO.
 5. Quando aparecer AGORA CARREGUE O SAVE, carreguem o mesmo save, com o
    Butters no grupo.
-6. Para terminar, cliquem em PARAR COOP antes de fechar o jogo.
+6. No fim do dia da historia, cada um dorme no seu jogo.
+7. Para terminar, cliquem em PARAR COOP antes de fechar o jogo.
 
 O passo a passo completo, com a solucao dos problemas, esta no INSTALAR.md
 da pagina do projeto no GitHub.
