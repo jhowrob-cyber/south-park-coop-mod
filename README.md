@@ -3,7 +3,8 @@
 Mod de fã para jogar *South Park: The Stick of Truth* em dupla, cada um no seu PC.
 O seu amigo aparece no seu jogo como o **Butters**, andando, atacando e lutando com você.
 
-> **Versão de teste (1.6.56).** Dá para jogar junto, mas ainda não o jogo inteiro.
+> **Versão de teste (1.6.59).** Dá para jogar junto, mas o jogo inteiro ainda não foi testado.
+> As missões do padre, do Tweek e do Token foram testadas em dois PCs. As outras foram liberadas agora e **só passaram em simulação**: alguma pode travar.
 > Faça uma cópia dos seus saves antes de usar.
 
 *English: fan-made two-player co-op mod for South Park: The Stick of Truth (PC/Steam). Work in progress. The launcher and the guides are in Portuguese.*
@@ -21,13 +22,16 @@ O seu amigo aparece no seu jogo como o **Butters**, andando, atacando e lutando 
 | Batalha em dupla | 75% | Mesma luta, mesma vida, um de cada vez | Cura no meio da luta e outras lutas |
 | NPCs parados | 75% | Mãe do Cartman e moradores da rua iguais | TVs e outros detalhes das casas |
 | NPCs que andam | 75% | Mesmas pessoas e mesmos inimigos na rua | 2 a 3 segundos de diferença |
-| Missões | 50% | A do padre, do início ao fim | Liberar as outras |
+| Missões | 50% | Padre, Tweek e Token, testadas em dois PCs | Testar as outras, que já são copiadas |
 | Cenas | 50% | A cena que abre uma luta | As outras cenas |
 | Ratos e barreiras | 25% | Iguais quando o save é o mesmo | Continuar iguais quando a missão avança |
 
 As porcentagens são uma estimativa nossa, de 26/12/2026.
 
-**Cada um pega os seus itens:** baús, gavetas e itens não são sincronizados. Foi uma escolha.
+**Cada um pega os seus itens:** baús, gavetas e itens comuns não são sincronizados. Foi uma escolha.
+Chaves, itens de missão e golpes de mapa do HOST vão para o CONVIDADO, para ninguém ficar preso.
+
+**Cada um dorme no seu jogo:** com os dois em dias diferentes da história, o mod avisa e não copia as missões.
 
 ## Como instalar
 

@@ -36,6 +36,8 @@ Vocês dois precisam estar com o **Butters no grupo**: é ele que vira o seu ami
 5. Quando aparecer **AGORA CARREGUE O SAVE**, carreguem o mesmo save, um logo depois do outro.
 6. Pronto quando aparecer **JOGANDO JUNTOS!**.
 
+No fim do dia da história, cada um dorme no seu jogo. As missões voltam a andar juntas quando os dois estiverem no mesmo dia.
+
 Para terminar, clique em **PARAR COOP** antes de fechar o jogo.
 
 ## Se der problema
@@ -48,6 +50,8 @@ Para terminar, clique em **PARAR COOP** antes de fechar o jogo.
 | Não achei seu personagem | Entre no mundo, fora de menu e cena, com o Butters no grupo, e conecte de novo |
 | SAVE DIFERENTE | Usem o mesmo save (passo 3) |
 | A pessoa da rua é diferente | Conecte no menu principal, antes de carregar o save |
+| O host está em outro dia da história | Avance no seu jogo até o mesmo dia |
+| Uma missão travou | Volte para um save anterior nos dois PCs |
 | O launcher não abre | Extraia a pasta inteira. Se continuar, abra o `GHOST-SYNC.bat` para ver o motivo |
 
 O mod foi testado com a versão da Steam. Se o seu jogo for outra versão, ele pode não funcionar.
